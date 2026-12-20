@@ -21,18 +21,10 @@ jobs:
 
       - name: יצירת מפתח חתימה (Debug Keystore) והגדרת Godot
         run: |
-          mkdir -p ~/.android
+          mkdir -p ~/.android ~/.config/godot
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
           
-          mkdir -p ~/.config/godot
-          cat << EOF > ~/.config/godot/editor_settings-4.3.tres
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > ~/.config/godot/editor_settings-4.3.tres
 
       - name: הורדת Godot 4.3 ותבניות הייצוא לאנדרואיד
         env:
@@ -48,19 +40,46 @@ jobs:
           unzip -q "Godot_v4.3-stable_export_templates.tpz"
           mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: סידור תיקיות וייצוא המשחק לקובץ CYBER_RUSH.apk
+      - name: סידור אוטומטי של קבצי הפרויקט וייצוא APK
         run: |
-          mkdir -p scripts build
-          for file in player_car.gd police_car.gd traffic_car.gd pickup.gd race_rival.gd radar.gd; do
-            if [ -f "$file" ]; then
-              mv "$file" scripts/
-            fi
-          done
+          python3 - << 'EOF'
+          import os, re, shutil
 
-          if [ -f "world.gd" ]; then
-            sed -i 's/drifting :=/drifting =/g' world.gd
-          fi
+          existing_files = {}
+          for root, dirs, files in os.walk('.'):
+              if '.git' in root or '.github' in root:
+                  continue
+              for f in files:
+                  existing_files[f.lower()] = os.path.join(root, f)
 
+          referenced_paths = set()
+          for path in existing_files.values():
+              if path.endswith(('.godot', '.tscn', '.gd', '.cfg')):
+                  with open(path, 'r', encoding='utf-8', errors='ignore') as fp:
+                      content = fp.read()
+                      for match in re.findall(r'res://([^"\'\s\)]+)', content):
+                          referenced_paths.add(match)
+
+          for rel_path in referenced_paths:
+              target_name = os.path.basename(rel_path).lower()
+              if target_name in existing_files and not os.path.exists(rel_path):
+                  os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
+                  shutil.copy2(existing_files[target_name], rel_path)
+                  print(f"הועתק: {existing_files[target_name]} -> {rel_path}")
+
+          if os.path.exists('export_presets.cfg'):
+              with open('export_presets.cfg', 'r', encoding='utf-8') as fp:
+                  cfg = fp.read()
+              cfg = re.sub(r'package/unique_name="[^"]*"', 'package/unique_name="com.cyberrush.game"', cfg)
+              if 'package/unique_name=' not in cfg:
+                  cfg += '\npackage/unique_name="com.cyberrush.game"\n'
+              with open('export_presets.cfg', 'w', encoding='utf-8') as fp:
+                  fp.write(cfg)
+          EOF
+
+          find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
+
+          mkdir -p build
           godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
