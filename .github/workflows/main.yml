@@ -40,7 +40,7 @@ jobs:
           unzip -q "Godot_v4.3-stable_export_templates.tpz"
           mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: סידור קבצי הפרויקט (העברה ללא כפילויות) וייצוא APK
+      - name: סידור קבצי הפרויקט וייצוא APK
         run: |
           python3 - << 'EOF'
           import os, re, shutil
@@ -66,22 +66,27 @@ jobs:
                   os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
                   shutil.move(existing_files[target_name], rel_path)
                   existing_files[target_name] = rel_path
-                  print(f"הועבר: -> {rel_path}")
 
           if os.path.exists('export_presets.cfg'):
               with open('export_presets.cfg', 'r', encoding='utf-8') as fp:
                   cfg = fp.read()
               cfg = re.sub(r'package/unique_name="[^"]*"', 'package/unique_name="com.cyberrush.game"', cfg)
-              if 'package/unique_name=' not in cfg:
-                  cfg += '\npackage/unique_name="com.cyberrush.game"\n'
+              cfg = re.sub(r'gradle_build/min_sdk="[^"]*"', 'gradle_build/min_sdk="29"', cfg)
+              cfg = re.sub(r'keystore/debug="[^"]*"', 'keystore/debug=""', cfg)
               with open('export_presets.cfg', 'w', encoding='utf-8') as fp:
                   fp.write(cfg)
+              print("--- תוכן export_presets.cfg ---")
+              print(cfg)
           EOF
 
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
+          # שלב 1: סריקה וייבוא משאבי הפרויקט לפני הייצוא
+          godot --headless --import
+
+          # שלב 2: ייצוא קובץ ה-APK
           mkdir -p build
-          godot --headless --verbose --export-debug "Android" build/CYBER_RUSH.apk
+          godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
         uses: actions/upload-artifact@v4
