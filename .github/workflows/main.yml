@@ -17,38 +17,38 @@ jobs:
 
       - name: סידור קבצי הפרויקט וייצוא APK
         run: |
-          python3 - << 'EOF'
-          import os, re, shutil
+          mkdir -p scripts scenes assets build
 
-          existing_files = {}
-          for root, dirs, files in os.walk('.'):
-              if '.git' in root or '.github' in root:
-                  continue
-              for f in files:
-                  existing_files[f.lower()] = os.path.join(root, f)
+          # העברת הסקריפטים לתיקיית scripts
+          for f in player_car.gd police_car.gd traffic_car.gd pickup.gd race_rival.gd radar.gd; do
+            [ -f "$f" ] && mv "$f" scripts/
+          done
 
-          referenced_paths = set()
-          for path in existing_files.values():
-              if path.endswith(('.godot', '.tscn', '.gd', '.cfg')):
-                  with open(path, 'r', encoding='utf-8', errors='ignore') as fp:
-                      content = fp.read()
-                      for match in re.findall(r'res://([^"\'\s\)]+)', content):
-                          referenced_paths.add(match)
+          # העברת הסצנות לתיקיית scenes (תוך שמירה על אות גדולה ב-Boot.tscn)
+          for f in *.tscn; do
+            if [ -f "$f" ]; then
+              if [ "$f" = "boot.tscn" ]; then
+                mv "$f" scenes/Boot.tscn
+              else
+                mv "$f" scenes/
+              fi
+            fi
+          done
 
-          for rel_path in referenced_paths:
-              target_name = os.path.basename(rel_path).lower()
-              if target_name in existing_files and not os.path.exists(rel_path):
-                  os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
-                  shutil.move(existing_files[target_name], rel_path)
-                  existing_files[target_name] = rel_path
-          EOF
+          # העברת תמונות ואייקונים לתיקיית assets אם קיימים בתיקייה הראשית
+          for f in *.png *.svg *.wav *.ogg *.mp3; do
+            if [ -f "$f" ] && [ "$f" != "icon.svg" ]; then
+              mv "$f" assets/
+            fi
+          done
 
+          # תיקון שגיאת הטיפוס ב-world.gd
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
+          # הגדרת מפתח חתימה וייצוא לאנדרואיד
           mkdir -p ~/.local/share/godot/export_templates
-          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable 2>/dev/null || true
+          ln -sfn /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable 2>/dev/null || true
 
-          mkdir -p build
           godot --headless --import
           godot --headless --verbose --export-debug "Android" build/CYBER_RUSH.apk
 
