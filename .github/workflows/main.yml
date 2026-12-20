@@ -71,20 +71,15 @@ jobs:
               with open('export_presets.cfg', 'r', encoding='utf-8') as fp:
                   cfg = fp.read()
               cfg = re.sub(r'package/unique_name="[^"]*"', 'package/unique_name="com.cyberrush.game"', cfg)
-              cfg = re.sub(r'gradle_build/min_sdk="[^"]*"', 'gradle_build/min_sdk="29"', cfg)
               cfg = re.sub(r'keystore/debug="[^"]*"', 'keystore/debug=""', cfg)
               with open('export_presets.cfg', 'w', encoding='utf-8') as fp:
                   fp.write(cfg)
-              print("--- תוכן export_presets.cfg ---")
-              print(cfg)
           EOF
 
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
-          # שלב 1: סריקה וייבוא משאבי הפרויקט לפני הייצוא
           godot --headless --import
 
-          # שלב 2: ייצוא קובץ ה-APK
           mkdir -p build
           godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
