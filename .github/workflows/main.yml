@@ -66,17 +66,42 @@ jobs:
                   os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
                   shutil.move(existing_files[target_name], rel_path)
                   existing_files[target_name] = rel_path
-
-          if os.path.exists('export_presets.cfg'):
-              with open('export_presets.cfg', 'r', encoding='utf-8') as fp:
-                  cfg = fp.read()
-              cfg = re.sub(r'package/unique_name="[^"]*"', 'package/unique_name="com.cyberrush.game"', cfg)
-              cfg = re.sub(r'keystore/debug="[^"]*"', 'keystore/debug=""', cfg)
-              with open('export_presets.cfg', 'w', encoding='utf-8') as fp:
-                  fp.write(cfg)
           EOF
 
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
+
+          # יצירת export_presets.cfg נקי ותקני ללא שאריות הגדרות מקומיות
+          cat << 'EOF' > export_presets.cfg
+          [preset.0]
+
+          name="Android"
+          platform="Android"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/CYBER_RUSH.apk"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          gradle_build/export_format=0
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          package/unique_name="com.cyberrush.game"
+          package/name="CYBER RUSH"
+          package/signed=true
+          EOF
 
           godot --headless --import
 
