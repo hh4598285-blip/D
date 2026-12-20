@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: # מאפשר לך להפעיל את הקימפול גם ידנית בלחיצת כפתור
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,15 +19,35 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: מתן הרשאות הרצה ל-Gradle
-        run: chmod +x gradlew
-
-      - name: קימפול האפליקציה ויצירת APK
-        run: ./gradlew assembleDebug
+      - name: חיפוש הפרויקט וקימפול APK
+        run: |
+          # בדיקה אם קיים קובץ gradlew בתיקייה הראשית או בתיקיית משנה
+          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
+          
+          if [ -n "$GRADLEW_PATH" ]; then
+            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+            echo "נמצא gradlew בתיקייה: $PROJECT_DIR"
+            cd "$PROJECT_DIR"
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            # אם אין gradlew, נחפש קובץ build.gradle ונשתמש ב-gradle של השרת
+            BUILD_FILE=$(find . -maxdepth 3 -name "build.gradle*" | head -n 1)
+            if [ -n "$BUILD_FILE" ]; then
+              PROJECT_DIR=$(dirname "$BUILD_FILE")
+              echo "נמצא פרויקט ללא gradlew בתיקייה: $PROJECT_DIR"
+              cd "$PROJECT_DIR"
+              gradle assembleDebug
+            else
+              echo "שגיאה: לא נמצאו קבצי פרויקט אנדרואיד בריפוזיטורי!"
+              ls -la
+              exit 1
+            fi
+          fi
 
       - name: העלאת קובץ ה-APK להורדה
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "**/build/outputs/apk/debug/*.apk"
           
