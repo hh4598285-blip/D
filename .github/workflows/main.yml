@@ -40,7 +40,7 @@ jobs:
           unzip -q "Godot_v4.3-stable_export_templates.tpz"
           mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: סידור אוטומטי של קבצי הפרויקט וייצוא APK
+      - name: סידור קבצי הפרויקט (העברה ללא כפילויות) וייצוא APK
         run: |
           python3 - << 'EOF'
           import os, re, shutil
@@ -64,8 +64,9 @@ jobs:
               target_name = os.path.basename(rel_path).lower()
               if target_name in existing_files and not os.path.exists(rel_path):
                   os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
-                  shutil.copy2(existing_files[target_name], rel_path)
-                  print(f"הועתק: {existing_files[target_name]} -> {rel_path}")
+                  shutil.move(existing_files[target_name], rel_path)
+                  existing_files[target_name] = rel_path
+                  print(f"הועבר: -> {rel_path}")
 
           if os.path.exists('export_presets.cfg'):
               with open('export_presets.cfg', 'r', encoding='utf-8') as fp:
@@ -80,7 +81,7 @@ jobs:
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
           mkdir -p build
-          godot --headless --export-debug "Android" build/CYBER_RUSH.apk
+          godot --headless --verbose --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
         uses: actions/upload-artifact@v4
