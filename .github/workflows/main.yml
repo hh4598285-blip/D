@@ -8,121 +8,79 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
 
     steps:
       - name: הורדת הקוד מהריפוזיטורי
         uses: actions/checkout@v4
 
-      - name: הגדרת סביבת Java (JDK 17)
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: יצירת מפתח חתימה (Debug Keystore) והגדרת Godot
-        run: |
-          mkdir -p ~/.android ~/.config/godot
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
-          
-          python3 - << 'EOF'
-          import os
-          java_home = os.environ.get("JAVA_HOME", "")
-          android_home = os.environ.get("ANDROID_HOME", "")
-          home = os.environ.get("HOME", "")
-          settings = f"""[gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/java_sdk_path = "{java_home}"
-          export/android/android_sdk_path = "{android_home}"
-          export/android/debug_keystore = "{home}/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          """
-          lines = [line.strip() for line in settings.strip().splitlines()]
-          with open(os.path.expanduser("~/.config/godot/editor_settings-4.3.tres"), "w") as f:
-              f.write("\n".join(lines) + "\n")
-          EOF
-
-      - name: הורדת Godot 4.3 ותבניות הייצוא לאנדרואיד
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download "4.3-stable" --repo godotengine/godot --pattern "Godot_v4.3-stable_linux.x86_64.zip"
-          unzip -q "Godot_v4.3-stable_linux.x86_64.zip"
-          sudo mv "Godot_v4.3-stable_linux.x86_64" /usr/local/bin/godot
-          sudo chmod +x /usr/local/bin/godot
-
-          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
-          gh release download "4.3-stable" --repo godotengine/godot --pattern "Godot_v4.3-stable_export_templates.tpz"
-          unzip -q "Godot_v4.3-stable_export_templates.tpz"
-          mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
-
       - name: סידור קבצי הפרויקט וייצוא APK
         run: |
-          python3 - << 'EOF'
-          import os, re, shutil
+          mkdir -p scripts scenes assets build
 
-          existing_files = {}
-          for root, dirs, files in os.walk('.'):
-              if '.git' in root or '.github' in root:
-                  continue
-              for f in files:
-                  existing_files[f.lower()] = os.path.join(root, f)
+          for f in player_car.gd police_car.gd traffic_car.gd pickup.gd race_rival.gd radar.gd; do
+            [ -f "$f" ] && mv "$f" scripts/
+          done
 
-          referenced_paths = set()
-          for path in existing_files.values():
-              if path.endswith(('.godot', '.tscn', '.gd', '.cfg')):
-                  with open(path, 'r', encoding='utf-8', errors='ignore') as fp:
-                      content = fp.read()
-                      for match in re.findall(r'res://([^"\'\s\)]+)', content):
-                          referenced_paths.add(match)
+          for f in *.tscn; do
+            if [ -f "$f" ]; then
+              if [ "$f" = "boot.tscn" ]; then
+                mv "$f" scenes/Boot.tscn
+              else
+                mv "$f" scenes/
+              fi
+            fi
+          done
 
-          for rel_path in referenced_paths:
-              target_name = os.path.basename(rel_path).lower()
-              if target_name in existing_files and not os.path.exists(rel_path):
-                  os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
-                  shutil.move(existing_files[target_name], rel_path)
-                  existing_files[target_name] = rel_path
-
-          presets = """[preset.0]
-
-          name="Android"
-          platform="Android"
-          runnable=true
-          dedicated_server=false
-          custom_features=""
-          export_filter="all_resources"
-          include_filter=""
-          exclude_filter=""
-          export_path="build/CYBER_RUSH.apk"
-          encryption_include_filters=""
-          encryption_exclude_filters=""
-          encrypt_pck=false
-          encrypt_directory=false
-
-          [preset.0.options]
-
-          custom_template/debug=""
-          custom_template/release=""
-          gradle_build/use_gradle_build=false
-          gradle_build/export_format=0
-          architectures/armeabi-v7a=false
-          architectures/arm64-v8a=true
-          architectures/x86=false
-          architectures/x86_64=false
-          package/unique_name="com.cyberrush.game"
-          package/name="CYBER RUSH"
-          package/signed=true
-          """
-          with open("export_presets.cfg", "w", encoding="utf-8") as fp:
-              fp.write("\n".join(line.strip() for line in presets.strip().splitlines()) + "\n")
-          EOF
+          for f in *.png *.svg *.wav *.ogg *.mp3; do
+            if [ -f "$f" ] && [ "$f" != "icon.svg" ]; then
+              mv "$f" assets/
+            fi
+          done
 
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
-          godot --headless --import
+          # חיבור תבניות הייצוא לכל מיקום אפשרי בקונטיינר
+          mkdir -p ~/.local/share/godot/export_templates /root/.local/share/godot/export_templates
+          if [ -d "/root/.local/share/godot/export_templates/4.3.stable" ] && [ "$HOME" != "/root" ]; then
+            cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          fi
 
-          mkdir -p build
+          # יצירת export_presets.cfg תקין ונקי עבור Godot 4.3
+          cat << 'EOF' > export_presets.cfg
+[preset.0]
+
+name="Android"
+platform="Android"
+runnable=true
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+export_path="build/CYBER_RUSH.apk"
+encryption_include_filters=""
+encryption_exclude_filters=""
+encrypt_pck=false
+encrypt_directory=false
+
+[preset.0.options]
+
+custom_template/debug=""
+custom_template/release=""
+gradle_build/use_gradle_build=false
+gradle_build/export_format=0
+architectures/armeabi-v7a=false
+architectures/arm64-v8a=true
+architectures/x86=false
+architectures/x86_64=false
+package/unique_name="com.cyberrush.game"
+package/name="CYBER RUSH"
+package/signed=true
+EOF
+
+          godot --headless --import
           godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
