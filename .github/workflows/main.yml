@@ -24,7 +24,24 @@ jobs:
           mkdir -p ~/.android ~/.config/godot
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
           
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME" > ~/.config/godot/editor_settings-4.3.tres
+          python3 - << 'EOF'
+          import os
+          java_home = os.environ.get("JAVA_HOME", "")
+          android_home = os.environ.get("ANDROID_HOME", "")
+          home = os.environ.get("HOME", "")
+          settings = f"""[gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "{java_home}"
+          export/android/android_sdk_path = "{android_home}"
+          export/android/debug_keystore = "{home}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          """
+          lines = [line.strip() for line in settings.strip().splitlines()]
+          with open(os.path.expanduser("~/.config/godot/editor_settings-4.3.tres"), "w") as f:
+              f.write("\n".join(lines) + "\n")
+          EOF
 
       - name: הורדת Godot 4.3 ותבניות הייצוא לאנדרואיד
         env:
@@ -66,13 +83,8 @@ jobs:
                   os.makedirs(os.path.dirname(rel_path) or '.', exist_ok=True)
                   shutil.move(existing_files[target_name], rel_path)
                   existing_files[target_name] = rel_path
-          EOF
 
-          find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
-
-          # יצירת export_presets.cfg נקי ותקני ללא שאריות הגדרות מקומיות
-          cat << 'EOF' > export_presets.cfg
-          [preset.0]
+          presets = """[preset.0]
 
           name="Android"
           platform="Android"
@@ -101,7 +113,12 @@ jobs:
           package/unique_name="com.cyberrush.game"
           package/name="CYBER RUSH"
           package/signed=true
+          """
+          with open("export_presets.cfg", "w", encoding="utf-8") as fp:
+              fp.write("\n".join(line.strip() for line in presets.strip().splitlines()) + "\n")
           EOF
+
+          find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
           godot --headless --import
 
