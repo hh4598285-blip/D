@@ -12,10 +12,10 @@ jobs:
       image: barichello/godot-ci:4.3
 
     steps:
-      - name: הורדת הקוד מהריפוזיטורי
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: סידור קבצי הפרויקט וייצוא APK
+      - name: Organize files and export APK
         run: |
           mkdir -p scripts scenes assets build
 
@@ -41,49 +41,17 @@ jobs:
 
           find . -name "world.gd" -exec sed -i 's/drifting :=/drifting =/g' {} +
 
-          # חיבור תבניות הייצוא לכל מיקום אפשרי בקונטיינר
           mkdir -p ~/.local/share/godot/export_templates /root/.local/share/godot/export_templates
           if [ -d "/root/.local/share/godot/export_templates/4.3.stable" ] && [ "$HOME" != "/root" ]; then
             cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
           fi
 
-          # יצירת export_presets.cfg תקין ונקי עבור Godot 4.3
-          cat << 'EOF' > export_presets.cfg
-[preset.0]
-
-name="Android"
-platform="Android"
-runnable=true
-dedicated_server=false
-custom_features=""
-export_filter="all_resources"
-include_filter=""
-exclude_filter=""
-export_path="build/CYBER_RUSH.apk"
-encryption_include_filters=""
-encryption_exclude_filters=""
-encrypt_pck=false
-encrypt_directory=false
-
-[preset.0.options]
-
-custom_template/debug=""
-custom_template/release=""
-gradle_build/use_gradle_build=false
-gradle_build/export_format=0
-architectures/armeabi-v7a=false
-architectures/arm64-v8a=true
-architectures/x86=false
-architectures/x86_64=false
-package/unique_name="com.cyberrush.game"
-package/name="CYBER RUSH"
-package/signed=true
-EOF
+          printf '[preset.0]\nname="Android"\nplatform="Android"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path="build/CYBER_RUSH.apk"\nencryption_include_filters=""\nencryption_exclude_filters=""\nencrypt_pck=false\nencrypt_directory=false\n\n[preset.0.options]\ncustom_template/debug=""\ncustom_template/release=""\ngradle_build/use_gradle_build=false\ngradle_build/export_format=0\narchitectures/armeabi-v7a=false\narchitectures/arm64-v8a=true\narchitectures/x86=false\narchitectures/x86_64=false\npackage/unique_name="com.cyberrush.game"\npackage/name="CYBER RUSH"\npackage/signed=true\n' > export_presets.cfg
 
           godot --headless --import
           godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
-      - name: העלאת קובץ ה-APK להורדה
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CYBER_RUSH-apk
