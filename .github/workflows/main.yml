@@ -48,9 +48,19 @@ jobs:
           unzip -q "Godot_v4.3-stable_export_templates.tpz"
           mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: ייצוא המשחק לקובץ CYBER_RUSH.apk
+      - name: סידור תיקיות וייצוא המשחק לקובץ CYBER_RUSH.apk
         run: |
-          mkdir -p build
+          mkdir -p scripts build
+          for file in player_car.gd police_car.gd traffic_car.gd pickup.gd race_rival.gd radar.gd; do
+            if [ -f "$file" ]; then
+              mv "$file" scripts/
+            fi
+          done
+
+          if [ -f "world.gd" ]; then
+            sed -i 's/drifting :=/drifting =/g' world.gd
+          fi
+
           godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
