@@ -1,9 +1,12 @@
-name: Build Android APK
+name: Build CYBER_RUSH APK
 
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
 
 jobs:
   build:
@@ -19,35 +22,40 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: חיפוש הפרויקט וקימפול APK
+      - name: יצירת מפתח חתימה (Debug Keystore) והגדרת Godot
         run: |
-          # בדיקה אם קיים קובץ gradlew בתיקייה הראשית או בתיקיית משנה
-          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
+          mkdir -p ~/.android
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
           
-          if [ -n "$GRADLEW_PATH" ]; then
-            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-            echo "נמצא gradlew בתיקייה: $PROJECT_DIR"
-            cd "$PROJECT_DIR"
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            # אם אין gradlew, נחפש קובץ build.gradle ונשתמש ב-gradle של השרת
-            BUILD_FILE=$(find . -maxdepth 3 -name "build.gradle*" | head -n 1)
-            if [ -n "$BUILD_FILE" ]; then
-              PROJECT_DIR=$(dirname "$BUILD_FILE")
-              echo "נמצא פרויקט ללא gradlew בתיקייה: $PROJECT_DIR"
-              cd "$PROJECT_DIR"
-              gradle assembleDebug
-            else
-              echo "שגיאה: לא נמצאו קבצי פרויקט אנדרואיד בריפוזיטורי!"
-              ls -la
-              exit 1
-            fi
-          fi
+          mkdir -p ~/.config/godot
+          cat << EOF > ~/.config/godot/editor_settings-4.3.tres
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: הורדת Godot 4.3 ותבניות הייצוא לאנדרואיד
+        run: |
+          wget -q https://github.com{GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          wget -q https://github.com{GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+
+      - name: ייצוא המשחק לקובץ CYBER_RUSH.apk
+        run: |
+          mkdir -p build
+          godot --headless --export-debug "Android" build/CYBER_RUSH.apk
 
       - name: העלאת קובץ ה-APK להורדה
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: "**/build/outputs/apk/debug/*.apk"
-          
+          name: CYBER_RUSH-apk
+          path: build/CYBER_RUSH.apk
